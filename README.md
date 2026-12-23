@@ -1,12 +1,11 @@
-﻿# Oyunlar Menüsü 1.2
+﻿# Oyunlar Menüsü 1.3
 
-OYUNLAR MENÜSÜ 1.2
+Oyunlar Menüsü 1.3
 
-Oyunlar Menüsü.exe dosyasını aç. Yenile düğmesi Steam ve Epic kurulum kayıtlarını, masaüstü ve Başlat menüsündeki uygun oyun kısayollarını arar.
-Epic kurulum kayıtları bulunamazsa masaüstünde com.epicgames.launcher bağlantısı olan oyun kısayolları da eklenebilir.
-Her oyun otomatik tanınmayabilir. Oyun ekle düğmesiyle .exe, .lnk veya .url seçebilirsin.
+Yenile düğmesi Steam ve Epic kayıtlarını, Windows oyun kayıtlarını ve uygun kısayolları tarar. Elle yenileme arama ve tür filtrelerini sıfırlar.
 
-Eski menüyü kapat. Eski klasöründeki veri.json ve Kapaklar klasörünü bu klasöre kopyalarsan eski tercihlerin taşınır.
-Gizlenen oyunları Gizlenenler bölümünden geri getir.
+Otomatik bulunmayan oyunlar için Klasör tara düğmesine bas ve oyunların bulunduğu ana klasörü seç. Seçilen klasör sonraki yenilemelerde de taranır. Bulunan çalıştırma dosyasını gerektiğinde Bağlantı seç ile değiştirebilirsin.
+
+Eski sürümün veri.json ve Kapaklar klasörünü uygulama kapalıyken yeni klasöre kopyalayabilirsin.
 Çevrimiçi bilgi açıksa oyun adları veya Steam kimlikleri Steam mağazasına gönderilebilir.
 Windows 10/11 ve .NET Framework 4.8 önerilir.

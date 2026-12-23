@@ -125,6 +125,7 @@ class Menu : Form {
   add("Epic arkadaşları",133,OpenEpicFriends);
   add("Steam",70,()=>Open("steam://open/games"));
   add("Epic",65,OpenEpic);
+  add("Klasör tara",100,ScanFolder);
   add("Klasör",65,()=>Open(Data.Root));
   add("Oyun konumu",108,()=>WithGame(OpenLocation));
   add("Bağlantı seç",100,()=>WithGame(LinkGame));
@@ -309,9 +310,20 @@ class Menu : Form {
    if(dlg.ShowDialog(this)==DialogResult.OK){lib.AutoSync=auto.Checked;lib.OnlineMetadata=online.Checked;Save();if(lib.OnlineMetadata)MetadataWork();}
   }
  }
- void RefreshLibrary(bool show){
-  int count=Data.Sync(lib);Save();Render();MetadataWork();
-  if(show)status.Text=count+" yeni oyun bulundu. Tür bilgileri arka planda güncellenir.";
+ void ScanFolder(){
+   using(var d=new FolderBrowserDialog()){
+    d.Description="Oyunların bulunduğu klasörü seç. Bu klasör sonraki yenilemelerde de taranır.";
+    if(d.ShowDialog(this)!=DialogResult.OK)return;
+    if(lib.ScanFolders==null)lib.ScanFolders=new List<string>();
+    if(!lib.ScanFolders.Contains(d.SelectedPath))lib.ScanFolders.Add(d.SelectedPath);
+    RefreshLibrary(true);
+   }
+  }
+  void RefreshLibrary(bool show){
+  int count=Data.Sync(lib);
+  if(show){category="Tümü";foreach(var kv in navButtons){kv.Value.Active=kv.Key==category;kv.Value.Invalidate();}source.SelectedIndex=0;extra.SelectedIndex=0;search.Clear();}
+  Save();Render();MetadataWork();
+  if(show)status.Text=count+" yeni oyun bulundu. Toplam "+lib.Games.Count+" kayıt var.";
  }
  void MetadataWork(){
   if(busy||!lib.OnlineMetadata||closing||DateTime.UtcNow<retry)return;

@@ -17,6 +17,7 @@ public class Entry {
 }
 public class Library {
  public List<Entry> Games=new List<Entry>();
+ public List<string> ScanFolders=new List<string>();
  public bool OnlineMetadata=false, AutoSync=true, SetupComplete=false;
 }
 public static class Data {
@@ -118,6 +119,7 @@ public static class Data {
   }}catch{}
   ShortcutDiscovery.Scan(l);
   EpicInstalled.Scan(l);
+  InstalledGames.Scan(l);
   return l.Games.Count-before;
  }
  public static List<string> MapTags(IEnumerable<string> words){
