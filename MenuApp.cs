@@ -10,9 +10,9 @@ using System.Threading;
 using System.Windows.Forms;
 
 static class Theme {
- public static Color Bg=Color.FromArgb(13,13,15), Side=Color.FromArgb(20,20,23), Panel=Color.FromArgb(26,27,30),
- Card=Color.FromArgb(34,35,39), Line=Color.FromArgb(58,60,65), Text=Color.FromArgb(238,239,242),
- Muted=Color.FromArgb(160,163,171), Accent=Color.FromArgb(166,199,222), Hover=Color.FromArgb(48,50,55);
+ public static Color Bg=Color.FromArgb(14,17,22), Side=Color.FromArgb(20,24,30), Panel=Color.FromArgb(26,31,38),
+ Card=Color.FromArgb(33,39,47), Line=Color.FromArgb(57,68,79), Text=Color.FromArgb(240,244,248),
+ Muted=Color.FromArgb(163,177,190), Accent=Color.FromArgb(130,209,226), Hover=Color.FromArgb(46,57,68);
  public static Font Font(float size,FontStyle style=FontStyle.Regular){return new Font("Segoe UI",size,style);}
  public static GraphicsPath Round(Rectangle r,int rad){
   int d=rad*2;var p=new GraphicsPath();
@@ -37,9 +37,93 @@ class FlatButton : Button {
   TextRenderer.DrawText(g,Text,Font,ClientRectangle,Enabled?ForeColor:Theme.Muted,(LeftAlign?TextFormatFlags.Left:TextFormatFlags.HorizontalCenter)|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
  }
 }
+class FilterBox : FlatButton {
+ string[] choices=new string[0];int index;
+ public event EventHandler SelectedIndexChanged;
+ public FilterBox():base(""){Click+=(s,e)=>ShowChoices();Height=30;}
+ public object SelectedItem{get{return index>=0&&index<choices.Length?choices[index]:null;}}
+ public int SelectedIndex{
+  get{return index;}
+  set{if(value<0||value>=choices.Length||value==index)return;index=value;Text=choices[index];Invalidate();if(SelectedIndexChanged!=null)SelectedIndexChanged(this,EventArgs.Empty);}
+ }
+ public void SetChoices(string[] values){choices=values;index=0;Text=values.Length>0?values[0]:"";}
+ void ShowChoices(){
+  var menu=new ContextMenuStrip{BackColor=Theme.Card,ForeColor=Theme.Text,ShowImageMargin=false,Renderer=new ToolStripProfessionalRenderer(new DarkMenuColors())};
+  for(int i=0;i<choices.Length;i++){int n=i;var item=menu.Items.Add(choices[i]);item.Click+=(s,e)=>SelectedIndex=n;}
+  menu.Closed+=(s,e)=>menu.Dispose();menu.Show(this,new Point(0,Height));
+ }
+ protected override void OnPaint(PaintEventArgs e){
+  base.OnPaint(e);if(Width<30)return;
+  int x=Width-15,y=Height/2;
+  using(var b=new SolidBrush(Theme.Muted))e.Graphics.FillPolygon(b,new[]{new Point(x-4,y-2),new Point(x+4,y-2),new Point(x,y+3)});
+ }
+}
+class DarkMenuColors : ProfessionalColorTable {
+ public override Color ToolStripDropDownBackground{get{return Theme.Card;}}
+ public override Color ImageMarginGradientBegin{get{return Theme.Card;}}
+ public override Color ImageMarginGradientMiddle{get{return Theme.Card;}}
+ public override Color ImageMarginGradientEnd{get{return Theme.Card;}}
+ public override Color MenuItemSelected{get{return Theme.Hover;}}
+ public override Color MenuItemBorder{get{return Theme.Line;}}
+ public override Color MenuBorder{get{return Theme.Line;}}
+}
+class ScrollRail : Control {
+ public int Offset,Maximum,Page=1;
+ public event EventHandler ScrollChanged;
+ bool dragging;int start,original;
+ public ScrollRail(){Width=12;BackColor=Theme.Bg;Cursor=Cursors.Hand;SetStyle(ControlStyles.OptimizedDoubleBuffer|ControlStyles.UserPaint,true);}
+ Rectangle Thumb{
+  get{int h=Math.Max(28,(int)(Height*(double)Page/Math.Max(Page,Maximum+Page)));h=Math.Min(Height,h);
+   int y=Maximum==0?0:(int)((Height-h)*(double)Offset/Maximum);return new Rectangle(3,y,6,h);}
+ }
+ protected override void OnPaint(PaintEventArgs e){
+  e.Graphics.Clear(Theme.Bg);if(Maximum<=0||Height<1)return;
+  var r=Thumb;if(r.Height<7)return;
+  e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+  using(var p=Theme.Round(r,3))using(var b=new SolidBrush(dragging?Theme.Accent:Theme.Line))e.Graphics.FillPath(b,p);
+ }
+ void MoveTo(int n){int next=Math.Max(0,Math.Min(Maximum,n));if(next==Offset)return;Offset=next;Invalidate();if(ScrollChanged!=null)ScrollChanged(this,EventArgs.Empty);}
+ protected override void OnMouseDown(MouseEventArgs e){
+  base.OnMouseDown(e);if(Maximum<=0)return;
+  if(!Thumb.Contains(e.Location)){MoveTo(Offset+(e.Y<Thumb.Top?-Page:Page));return;}
+  dragging=true;start=e.Y;original=Offset;Capture=true;Invalidate();
+ }
+ protected override void OnMouseMove(MouseEventArgs e){
+  base.OnMouseMove(e);if(dragging){int span=Height-Thumb.Height;if(span>0)MoveTo(original+(int)((e.Y-start)*(double)Maximum/span));}
+ }
+ protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);dragging=false;Capture=false;Invalidate();}
+ public void Wheel(int delta){MoveTo(Offset-delta/120*90);}
+}
+class ScrollViewport : Panel {
+ readonly FlowLayoutPanel content;readonly ScrollRail rail=new ScrollRail();bool laying;
+ public ScrollViewport(FlowLayoutPanel inner){
+  content=inner;content.Dock=DockStyle.None;content.AutoScroll=false;Controls.Add(content);Controls.Add(rail);
+  rail.Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Right;
+  rail.ScrollChanged+=(s,e)=>{content.Top=-rail.Offset;};
+  MouseWheel+=(s,e)=>rail.Wheel(e.Delta);Watch(content);
+ }
+ void Watch(Control c){
+  c.MouseWheel+=(s,e)=>rail.Wheel(e.Delta);
+  c.ControlAdded+=(s,e)=>Watch(e.Control);
+  foreach(Control child in c.Controls)Watch(child);
+ }
+ protected override void OnLayout(LayoutEventArgs e){base.OnLayout(e);UpdateContent();}
+ public void UpdateContent(){
+  if(laying||content==null||ClientSize.Width<20)return;laying=true;
+  try{
+   int w=ClientSize.Width-12,h=ClientSize.Height;
+   rail.Bounds=new Rectangle(w,0,12,h);
+   content.SetBounds(0,-rail.Offset,w,Math.Max(1,h));content.PerformLayout();
+   int bottom=content.Padding.Bottom;
+   foreach(Control c in content.Controls)bottom=Math.Max(bottom,c.Bottom+c.Margin.Bottom+content.Padding.Bottom);
+   rail.Page=Math.Max(1,h);rail.Maximum=Math.Max(0,bottom-h);rail.Offset=Math.Min(rail.Offset,rail.Maximum);
+   content.SetBounds(0,-rail.Offset,w,Math.Max(h,bottom));rail.Invalidate();
+  }finally{laying=false;}
+ }
+}
 class GameTile : Control {
- public Entry Game;public Image Art;public bool Selected,Hot,StarHit,PlayHit;
- public event EventHandler SelectedGame,Play,Star,MenuAction;
+ public Entry Game;public Image Art;public bool Selected,Hot;
+ public event EventHandler SelectedGame,Play,Star;
  public ContextMenuStrip Menu;
  public GameTile(Entry gm,Image art){
   Game=gm;Art=art;Margin=new Padding(7);Cursor=Cursors.Hand;TabStop=true;AccessibleName=gm.Name;
@@ -90,11 +174,13 @@ class Menu : Form {
  Library lib;Entry selected;string category="Tümü";bool busy,closing,fullscreen;
  FormBorderStyle oldBorder;FormWindowState oldState;Rectangle oldBounds;
  readonly FlowLayoutPanel grid=new FlowLayoutPanel(),nav=new FlowLayoutPanel(),actions=new FlowLayoutPanel();
- readonly TextBox search=new TextBox();readonly ComboBox source=new ComboBox(),sort=new ComboBox(),extra=new ComboBox();
+ ScrollViewport gridView,navView;
+ readonly TextBox search=new TextBox();readonly FilterBox source=new FilterBox(),sort=new FilterBox(),extra=new FilterBox();
  readonly Label status=new Label(),heading=new Label(),sub=new Label();
  readonly System.Windows.Forms.Timer syncTimer=new System.Windows.Forms.Timer(),resizeTimer=new System.Windows.Forms.Timer();
  readonly Dictionary<string,FlatButton> navButtons=new Dictionary<string,FlatButton>();
  DateTime retry=DateTime.MinValue,lastPlay=DateTime.MinValue;
+ bool scanning;
  public Menu(){
   lib=Data.Load();Text="Oyunlar Menüsü";BackColor=Theme.Bg;ForeColor=Theme.Text;
   Size=new Size(1280,820);MinimumSize=new Size(930,540);StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.Dpi;KeyPreview=true;
@@ -106,8 +192,8 @@ class Menu : Form {
   searchPanel.Controls.Add(new Label{Text="Ara",ForeColor=Theme.Muted,AutoSize=true,Margin=new Padding(0,6,6,0),Font=Theme.Font(10)});
   search.Width=218;search.BackColor=Theme.Card;search.ForeColor=Theme.Text;search.BorderStyle=BorderStyle.FixedSingle;search.Font=Theme.Font(11);searchPanel.Controls.Add(search);top.Controls.Add(searchPanel);
   actions.Dock=DockStyle.Top;actions.Height=86;actions.Padding=new Padding(14,8,10,5);actions.BackColor=Theme.Side;actions.WrapContents=true;actions.AutoScroll=true;
-  actions.Height=87;actions.WrapContents=false;actions.FlowDirection=FlowDirection.TopDown;actions.AutoScroll=true;
-  var toolsRow=new FlowLayoutPanel{Size=new Size(840,35),Margin=new Padding(0,0,0,3),BackColor=Theme.Side,WrapContents=false};
+  actions.Height=91;actions.WrapContents=false;actions.FlowDirection=FlowDirection.TopDown;actions.AutoScroll=true;
+  var toolsRow=new FlowLayoutPanel{Size=new Size(925,35),Margin=new Padding(0,0,0,3),BackColor=Theme.Side,WrapContents=false};
   var socialRow=new FlowLayoutPanel{Size=new Size(840,35),Margin=new Padding(0),BackColor=Theme.Side,WrapContents=false};
   actions.Controls.Add(toolsRow);actions.Controls.Add(socialRow);
   FlowLayoutPanel row=toolsRow;
@@ -115,6 +201,7 @@ class Menu : Form {
   add("▶ Oyna",77,()=>WithGame(Play));
   add("Oyun ekle",94,AddGame);
   add("Kapak değiştir",111,()=>WithGame(ChangeCover));
+  add("Kapak bul",83,()=>WithGame(FindCover));
   add("Türleri düzenle",112,()=>WithGame(EditTags));
   add("Menüden kaldır",121,()=>WithGame(RemoveGame));
   add("Yenile",70,()=>RefreshLibrary(true));
@@ -129,8 +216,8 @@ class Menu : Form {
   add("Oyun konumu",108,()=>WithGame(OpenLocation));
   add("Bağlantı seç",100,()=>WithGame(LinkGame));
   var side=new Panel{Dock=DockStyle.Left,Width=200,BackColor=Theme.Side,Padding=new Padding(10,12,8,8)};
-  nav.Dock=DockStyle.Fill;nav.FlowDirection=FlowDirection.TopDown;nav.WrapContents=false;nav.AutoScroll=true;nav.BackColor=Theme.Side;
-  side.Controls.Add(nav);
+  nav.FlowDirection=FlowDirection.TopDown;nav.WrapContents=false;nav.BackColor=Theme.Side;
+  navView=new ScrollViewport(nav){Dock=DockStyle.Fill,BackColor=Theme.Side};side.Controls.Add(navView);
   nav.Controls.Add(new Label{Text="KÜTÜPHANE",Font=Theme.Font(9,FontStyle.Bold),ForeColor=Theme.Muted,AutoSize=true,Margin=new Padding(7,5,0,7)});
   foreach(string cat in new[]{"Tümü","Favoriler","Son oynananlar","Gizlenenler"})NavButton(cat);
   nav.Controls.Add(new Label{Text="OYUN TÜRLERİ",Font=Theme.Font(9,FontStyle.Bold),ForeColor=Theme.Muted,AutoSize=true,Margin=new Padding(7,14,0,7)});
@@ -143,28 +230,45 @@ class Menu : Form {
   StyleCombo(sort,new[]{"Ada göre","Son oynanan","Favoriler önce","Eklenme sırası"},150);filters.Controls.Add(sort);
   filters.Controls.Add(new Label{Text="Ek tür",ForeColor=Theme.Muted,AutoSize=true,Margin=new Padding(14,5,4,0)});
   StyleCombo(extra,(new[]{"Tümü"}).Concat(Data.Tags).ToArray(),120);filters.Controls.Add(extra);
-  grid.Dock=DockStyle.Fill;grid.AutoScroll=true;grid.WrapContents=true;grid.Padding=new Padding(12,7,10,10);grid.BackColor=Theme.Bg;
-  main.Controls.Add(grid);main.Controls.Add(filters);
+  grid.WrapContents=true;grid.Padding=new Padding(12,7,10,10);grid.BackColor=Theme.Bg;
+  gridView=new ScrollViewport(grid){Dock=DockStyle.Fill,BackColor=Theme.Bg};
+  main.Controls.Add(gridView);main.Controls.Add(filters);
   var foot=new Panel{Dock=DockStyle.Bottom,Height=31,BackColor=Theme.Panel};
   status.Dock=DockStyle.Fill;status.Font=Theme.Font(9);status.ForeColor=Theme.Muted;status.TextAlign=ContentAlignment.MiddleLeft;status.Padding=new Padding(16,0,0,0);foot.Controls.Add(status);
   Controls.Add(main);Controls.Add(side);Controls.Add(foot);Controls.Add(actions);Controls.Add(top);
   search.TextChanged+=(s,e)=>Render();source.SelectedIndexChanged+=(s,e)=>Render();sort.SelectedIndexChanged+=(s,e)=>Render();extra.SelectedIndexChanged+=(s,e)=>Render();
   resizeTimer.Interval=160;resizeTimer.Tick+=(s,e)=>{resizeTimer.Stop();Render();};
-  grid.Resize+=(s,e)=>{resizeTimer.Stop();resizeTimer.Start();};
-  syncTimer.Interval=60000;syncTimer.Tick+=(s,e)=>{if(lib.AutoSync)RefreshLibrary(false);};
-  KeyDown+=(s,e)=>{if(e.Control&&e.KeyCode==Keys.F){search.Focus();e.Handled=true;}else if(e.KeyCode==Keys.F11){Full();e.Handled=true;}else if(e.KeyCode==Keys.Escape&&fullscreen){Full();e.Handled=true;}};
-  Shown+=(s,e)=>{if(Environment.GetCommandLineArgs().Contains("--preview"))return;WindowState=FormWindowState.Maximized;RefreshLibrary(false);syncTimer.Start();};
+  gridView.Resize+=(s,e)=>{resizeTimer.Stop();resizeTimer.Start();};
+  syncTimer.Interval=180000;syncTimer.Tick+=(s,e)=>{if(lib.AutoSync)RefreshLibrary(false);};
+  KeyDown+=(s,e)=>{if(e.Control&&e.KeyCode==Keys.F){search.Focus();e.SuppressKeyPress=true;}else if(e.KeyCode==Keys.F5){RefreshLibrary(true);e.SuppressKeyPress=true;}else if(e.KeyCode==Keys.F11){Full();e.SuppressKeyPress=true;}else if(e.KeyCode==Keys.Escape&&fullscreen){Full();e.SuppressKeyPress=true;}};
+  Shown+=(s,e)=>{
+   if(Environment.GetCommandLineArgs().Contains("--preview"))return;
+   WindowState=FormWindowState.Maximized;
+   if(Data.LoadNotice!="")MessageBox.Show(this,Data.LoadNotice,"Kayıt kurtarma",MessageBoxButtons.OK,MessageBoxIcon.Information);
+   if(!lib.SetupComplete||lib.Revision<1){
+    var answer=MessageBox.Show(this,"Kapak ve tür bilgilerini almak için oyun adları veya Steam kimlikleri Steam mağazasına gönderilebilir. Çevrimiçi bilgiyi açmak ister misin? Ayarlardan değiştirebilirsin.","Çevrimiçi kapaklar",MessageBoxButtons.YesNo,MessageBoxIcon.Information);
+    lib.OnlineMetadata=answer==DialogResult.Yes;lib.SetupComplete=true;lib.Revision=1;Save();
+   }
+   RefreshLibrary(false);syncTimer.Start();
+  };
   FormClosing+=(s,e)=>{closing=true;syncTimer.Stop();Save();};
   Render();
  }
- void StyleCombo(ComboBox c,string[] options,int width){
-  c.DropDownStyle=ComboBoxStyle.DropDownList;c.FlatStyle=FlatStyle.Flat;c.BackColor=Theme.Card;c.ForeColor=Theme.Text;c.Width=width;c.Font=Theme.Font(9);
-  c.Items.AddRange(options);c.SelectedIndex=0;
+ void StyleCombo(FilterBox c,string[] options,int width){
+  c.Width=width;c.Font=Theme.Font(9);c.SetChoices(options);
  }
  void NavButton(string cat){
   var b=new FlatButton(cat){Width=151,Height=29,Margin=new Padding(3,2,3,2),LeftAlign=true,Active=cat==category};
   b.Click+=(s,e)=>{category=cat;foreach(var kv in navButtons){kv.Value.Active=kv.Key==cat;kv.Value.Invalidate();}selected=null;Render();};
   navButtons[cat]=b;nav.Controls.Add(b);
+ }
+ public void PreviewMode(string mode){
+  if(mode=="co-op"||mode=="Favoriler"){
+   category=mode=="co-op"?"Co-op":"Favoriler";
+   foreach(var kv in navButtons){kv.Value.Active=kv.Key==category;kv.Value.Invalidate();}
+  }else if(mode=="Steam")source.SelectedIndex=1;
+  else if(mode=="kapak")selected=lib.Games.FirstOrDefault();
+  Render();
  }
  bool Match(Entry g){
   if(category=="Gizlenenler"){if(!g.Hidden)return false;}else if(g.Hidden)return false;
@@ -188,7 +292,7 @@ class Menu : Form {
   else if(sort.Text=="Favoriler önce")list=list.OrderByDescending(g=>g.Favorite).ThenBy(g=>g.Name).ToList();
   else if(sort.Text!="Eklenme sırası")list=list.OrderBy(g=>g.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
   if(selected!=null&&!list.Contains(selected))selected=null;
-  int available=grid.ClientSize.Width-grid.Padding.Horizontal-SystemInformation.VerticalScrollBarWidth;
+  int available=grid.ClientSize.Width-grid.Padding.Horizontal;
   int cols=Math.Min(8,Math.Max(2,available/168));int w=Math.Min(300,Math.Max(105,(available-cols*14)/cols));
   grid.SuspendLayout();
   foreach(Control c in grid.Controls.Cast<Control>().ToArray()){var t=c as GameTile;if(t!=null&&t.Menu!=null)t.Menu.Dispose();c.Dispose();}
@@ -198,15 +302,16 @@ class Menu : Form {
    t.SelectedGame+=(s,e)=>Select(((GameTile)s).Game);
    t.Play+=(s,e)=>Play(((GameTile)s).Game);
    t.Star+=(s,e)=>{var g=((GameTile)s).Game;g.Favorite=!g.Favorite;Save();Render();};
-   var menu=new ContextMenuStrip{BackColor=Theme.Card,ForeColor=Theme.Text};
+   var menu=new ContextMenuStrip{BackColor=Theme.Card,ForeColor=Theme.Text,ShowImageMargin=false,Renderer=new ToolStripProfessionalRenderer(new DarkMenuColors())};
    Action<string,Action> item=(name,fn)=>{var it=menu.Items.Add(name);it.Click+=(s,e)=>fn();};
    item("Oyna",()=>Play(gm));item("Favoriyi değiştir",()=>{gm.Favorite=!gm.Favorite;Save();Render();});
-   item("Kapak değiştir",()=>ChangeCover(gm));item("Türleri düzenle",()=>EditTags(gm));
+   item("Kapak değiştir",()=>ChangeCover(gm));item("Kapak bul",()=>FindCover(gm));item("Steam kapak numarası gir",()=>SetCoverId(gm));item("Türleri düzenle",()=>EditTags(gm));
    item("Bağlantıyı değiştir",()=>LinkGame(gm));item("Oyun konumunu aç",()=>OpenLocation(gm));
    item(gm.Hidden?"Geri getir":"Menüden kaldır",()=>RemoveGame(gm));
    t.Menu=menu;grid.Controls.Add(t);
   }
-  grid.ResumeLayout();status.Text=category+"  •  "+list.Count+" oyun  |  Tek tık seçer, çift tık açar  |  Sağ tık: işlemler  |  F11: tam ekran";
+  grid.ResumeLayout();if(gridView!=null)gridView.UpdateContent();if(navView!=null)navView.UpdateContent();
+  status.Text=category+"  •  "+list.Count+" oyun  |  Tek tık seçer, çift tık açar  |  Sağ tık: işlemler  |  F11: tam ekran";
  }
  void Select(Entry gm){selected=gm;foreach(Control c in grid.Controls){var t=c as GameTile;if(t!=null){t.Selected=t.Game==gm;t.Invalidate();}}status.Text="Seçili: "+gm.Name+"  |  "+String.Join(" · ",gm.Tags??new List<string>());}
  void WithGame(Action<Entry> action){
@@ -256,22 +361,44 @@ class Menu : Form {
    if(d.ShowDialog(this)==DialogResult.OK){g.Target=d.FileName;Save();Render();}}
  }
  void AddGame(){
-  using(var d=new OpenFileDialog()){d.Title="Oyun veya kısayol seç";d.Filter="Oyunlar|*.exe;*.lnk;*.url";
+  using(var d=new OpenFileDialog()){d.Title="Oyun veya kısayol seç";d.Filter="Oyunlar|*.exe;*.lnk;*.url";d.Multiselect=true;
    if(d.ShowDialog(this)!=DialogResult.OK)return;
-   var g=new Entry{Name=Path.GetFileNameWithoutExtension(d.FileName),Target=d.FileName};Data.Identify(g);g.Tags=Data.Classify(g.Name);
-   if(lib.Games.Any(x=>x.Id==g.Id)){MessageBox.Show(this,"Bu oyun zaten kayıtlı. Gizlenenler bölümünü de kontrol et.");return;}
-   lib.Games.Add(g);Save();category="Tümü";foreach(var kv in navButtons){kv.Value.Active=kv.Key==category;kv.Value.Invalidate();}source.SelectedIndex=0;search.Clear();selected=g;Render();MetadataWork();
+   int added=0;Entry last=null;
+   foreach(string file in d.FileNames){
+    var g=new Entry{Name=Path.GetFileNameWithoutExtension(file),Target=file};Data.Identify(g);g.Tags=Data.Classify(g.Name);
+    var old=lib.Games.FirstOrDefault(x=>x.Id==g.Id||Data.Norm(x.Name)==Data.Norm(g.Name));
+    if(old!=null){if(old.Hidden){old.Hidden=false;last=old;}continue;}
+    lib.Games.Add(g);last=g;added++;
+   }
+   Save();category="Tümü";foreach(var kv in navButtons){kv.Value.Active=kv.Key==category;kv.Value.Invalidate();}source.SelectedIndex=0;extra.SelectedIndex=0;search.Clear();selected=last;Render();MetadataWork();
+   status.Text=added+" yeni oyun eklendi.";
   }
  }
  void ChangeCover(Entry g){
   using(var d=new OpenFileDialog()){d.Title=g.Name+" kapağını seç";d.Filter="Görseller|*.png;*.jpg;*.jpeg;*.bmp";
    if(d.ShowDialog(this)!=DialogResult.OK)return;
    try{
-    using(var test=Image.FromFile(d.FileName)){}
-    string rel=@"Kapaklar\"+Guid.NewGuid().ToString("N")+Path.GetExtension(d.FileName);
-    File.Copy(d.FileName,Data.Full(rel));g.Cover=rel;
+    g.Cover=Artwork.CopyLocal(d.FileName);
     if(images.ContainsKey(g)&&images[g]!=null)images[g].Dispose();images.Remove(g);Save();Render();
    }catch(Exception ex){MessageBox.Show(this,ex.Message,"Kapak değiştirilemedi");}
+  }
+ }
+ void FindCover(Entry g){
+  if(!lib.OnlineMetadata){
+   if(MessageBox.Show(this,"Kapak aramak için oyun adı veya Steam kimliği Steam mağazasına gönderilecek. Çevrimiçi bilgiyi açalım mı?","Kapak bul",MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
+   lib.OnlineMetadata=true;lib.SetupComplete=true;Save();
+  }
+  requested=g;coverTried.Remove(g);retry=DateTime.MinValue;MetadataWork();
+  status.Text="Kapak aranıyor: "+g.Name;
+ }
+ void SetCoverId(Entry g){
+  using(var dlg=Dialog("Steam kapak numarası",390,170)){
+   var label=new Label{Text="Steam mağaza adresindeki sayısal oyun numarası",Location=new Point(16,14),AutoSize=true,ForeColor=Theme.Text};
+   var box=new TextBox{Location=new Point(18,44),Width=220,Text=g.SteamId>0?g.SteamId.ToString():""};
+   var ok=new FlatButton("Kaydet"){Location=new Point(260,42),Size=new Size(100,30)};
+   ok.Click+=(s,e)=>{int id;if(Int32.TryParse(box.Text,out id)&&id>0){g.SteamId=id;dlg.DialogResult=DialogResult.OK;}else MessageBox.Show(dlg,"Geçerli bir oyun numarası gir.");};
+   dlg.Controls.Add(label);dlg.Controls.Add(box);dlg.Controls.Add(ok);
+   if(dlg.ShowDialog(this)==DialogResult.OK){forceCover.Add(g);Save();FindCover(g);}
   }
  }
  void EditTags(Entry g){
@@ -299,31 +426,45 @@ class Menu : Form {
   }
  }
  void RefreshLibrary(bool show){
-  if(show)coverTried.Clear();int count=Data.Sync(lib);Save();Render();MetadataWork();
-  if(show)status.Text=count+" yeni oyun bulundu. Tür bilgileri arka planda güncellenir.";
+  if(scanning){if(show)status.Text="Oyunlar zaten taranıyor.";return;}
+  if(show)coverTried.Clear();
+  scanning=true;status.Text="Kurulu oyunlar taranıyor…";
+  ThreadPool.QueueUserWorkItem(_=>{
+   var found=new Library();string error="";
+   try{Data.Sync(found);}catch(Exception ex){error=ex.Message;}
+   if(closing||IsDisposed)return;
+   try{BeginInvoke((Action)(()=>{
+    if(closing)return;
+    int before=lib.Games.Count;
+    foreach(var g in found.Games)Data.Add(lib,g);
+    scanning=false;Save();Render();MetadataWork();
+    status.Text=error!=""?"Tarama tamamlanamadı: "+error:(lib.Games.Count-before)+" yeni oyun bulundu. Kapaklar ve türler arka planda güncellenir.";
+   }));}catch{}
+  });
  }
  readonly HashSet<Entry> coverTried=new HashSet<Entry>();
- bool HasCover(Entry g){
-  try{return !String.IsNullOrWhiteSpace(g.Cover)&&File.Exists(Data.Full(g.Cover));}catch{return false;}
- }
+ readonly HashSet<Entry> forceCover=new HashSet<Entry>();
+ Entry requested;
  void MetadataWork(){
-  if(busy||!lib.OnlineMetadata||closing||DateTime.UtcNow<retry)return;
-  var pending=lib.Games.Where(g=>!g.Hidden&&(!g.Checked||(!HasCover(g)&&!coverTried.Contains(g)))).Take(6)
-   .Select(g=>new {Game=g,g.Name,g.SteamId,g.Checked}).ToList();
+  if(busy||!lib.OnlineMetadata||closing)return;
+  var queue=lib.Games.Where(g=>!g.Hidden&&!coverTried.Contains(g)&&(!g.Checked||!Artwork.Exists(g)||forceCover.Contains(g))).ToList();
+  if(requested!=null){queue.Remove(requested);queue.Insert(0,requested);requested=null;}
+  var pending=queue.Take(5).Select(g=>new {Game=g,g.Name,g.SteamId,g.Checked,g.Cover,Has=Artwork.Exists(g)&&!forceCover.Contains(g)}).ToList();
   if(pending.Count==0)return;
   foreach(var p in pending)coverTried.Add(p.Game);
   busy=true;
   ThreadPool.QueueUserWorkItem(_=>{
-   var results=new List<Tuple<Entry,int,List<string>,string,bool>>();
-   bool failed=false;
+   var results=new List<Tuple<Entry,int,List<string>,string,bool,string>>();
    foreach(var p in pending){
     if(closing)break;
-    int id=p.SteamId;var tags=new List<string>();bool checkedOk=p.Checked;
-    if(!p.Checked||(p.SteamId==0&&!HasCover(p.Game)))try{
-     var meta=Data.Metadata(p.Name,id);id=meta.Item1;tags=meta.Item2;checkedOk=true;
-    }catch{failed=true;}
-    string cover=HasCover(p.Game)?"":Data.DownloadCover(id);
-    results.Add(Tuple.Create(p.Game,id,tags,cover,checkedOk));
+    int id=p.SteamId;var tags=new List<string>();bool done=p.Checked;
+    if(id==0&&(!p.Has||!p.Checked))id=Artwork.FindId(p.Name);
+    string cover=p.Has?"":Artwork.Fetch(id);
+    if(!p.Checked){
+     if(id>0)try{var meta=Data.Metadata(p.Name,id);tags=meta.Item2;done=true;}catch{}
+     else done=true;
+    }
+    results.Add(Tuple.Create(p.Game,id,tags,cover,done,p.Cover));
     Thread.Sleep(1200);
    }
    if(closing||IsDisposed)return;
@@ -332,15 +473,15 @@ class Menu : Form {
     foreach(var r in results){
      var g=r.Item1;g.Checked=r.Item5;if(r.Item2>0)g.SteamId=r.Item2;
      if(!g.ManualTags&&r.Item3.Count>0)g.Tags=r.Item3;
-     if(!HasCover(g)&&!String.IsNullOrEmpty(r.Item4)){
+     if(g.Cover==r.Item6&&(!Artwork.Exists(g)||forceCover.Contains(g))&&!String.IsNullOrEmpty(r.Item4)){
       g.Cover=r.Item4;Image old;if(images.TryGetValue(g,out old)&&old!=null)old.Dispose();images.Remove(g);
      }
+     forceCover.Remove(g);
     }
-    busy=false;if(failed)retry=DateTime.UtcNow.AddMinutes(10);
-    Save();Render();
-    if(!failed&&lib.OnlineMetadata&&lib.Games.Any(g=>!g.Hidden&&(!g.Checked||(!HasCover(g)&&!coverTried.Contains(g))))){
-     var timer=new System.Windows.Forms.Timer{Interval=3000};timer.Tick+=(s,e)=>{timer.Stop();timer.Dispose();MetadataWork();};timer.Start();
-    }
+    busy=false;Save();Render();
+    if(requested!=null||lib.Games.Any(g=>!g.Hidden&&!coverTried.Contains(g)&&(!g.Checked||!Artwork.Exists(g)))){
+     var timer=new System.Windows.Forms.Timer{Interval=2500};timer.Tick+=(s,e)=>{timer.Stop();timer.Dispose();MetadataWork();};timer.Start();
+    }else if(results.Count==1&&!Artwork.Exists(results[0].Item1))status.Text="Kapak bulunamadı. Kapak değiştir ile görsel seçebilirsin.";
    }));}catch{}
   });
  }
@@ -355,10 +496,12 @@ class Menu : Form {
 class Program {
  [STAThread]static void Main(string[] args){
   try{
+   System.Net.ServicePointManager.SecurityProtocol=(System.Net.SecurityProtocolType)3072;
    if(args.Length>0&&args[0]=="--init"){var l=Data.Load();Data.Sync(l);Data.Save(l);return;}
    Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
    var m=new Menu();
-   if(args.Length==2&&args[0]=="--preview"){
+   if(args.Length>=2&&args[0]=="--preview"){
+    m.Size=new Size(1440,810);if(args.Length>=3)m.PreviewMode(args[2]);
     m.ShowInTaskbar=false;m.Opacity=0;m.Show();Application.DoEvents();
     using(var b=new Bitmap(m.Width,m.Height)){m.DrawToBitmap(b,new Rectangle(0,0,b.Width,b.Height));b.Save(args[1],System.Drawing.Imaging.ImageFormat.Png);}
     m.Close();return;

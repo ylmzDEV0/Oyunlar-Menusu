@@ -17,9 +17,11 @@ public class Entry {
 }
 public class Library {
  public List<Entry> Games=new List<Entry>();
- public bool OnlineMetadata=true, AutoSync=true;
+ public bool OnlineMetadata=false, AutoSync=true, SetupComplete=false;
+ public int Revision;
 }
 public static class Data {
+ public static string LoadNotice="";
  public static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
  public static readonly string[] Tags={"Co-op","FPS","TPS","Çok oyunculu","Aksiyon","Macera","Korku","Yarış","Spor","Strateji","Simülasyon","RPG","Bulmaca","Platform","Hayatta kalma","Sandbox","Battle Royale","Diğer"};
  public static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=16000000};
@@ -27,6 +29,7 @@ public static class Data {
  public static string Rel(string p){if(String.IsNullOrEmpty(p))return "";return p.StartsWith(Root,StringComparison.OrdinalIgnoreCase)?p.Substring(Root.Length):p;}
  public static string Norm(string n){return Regex.Replace((n??"").ToLowerInvariant(),@"[^\p{L}\p{N}]","");}
  public static string Url(Entry e){
+  if(String.IsNullOrWhiteSpace(e.Target))return "";
   if(e.Target.StartsWith("steam://",StringComparison.OrdinalIgnoreCase)||e.Target.StartsWith("com.epicgames.",StringComparison.OrdinalIgnoreCase))return e.Target;
   if(e.Target.EndsWith(".url",StringComparison.OrdinalIgnoreCase)){
    try{var m=Regex.Match(File.ReadAllText(Full(e.Target)),@"(?im)^URL=(.+)$");return m.Success?m.Groups[1].Value.Trim():"";}catch{}
@@ -65,7 +68,21 @@ public static class Data {
  }
  public static Library Load(){
   string f=Full("veri.json");
-  if(File.Exists(f)){try{var l=Json.Deserialize<Library>(File.ReadAllText(f));if(l!=null&&l.Games!=null){ApplyLocalCovers(l);return l;}}catch{throw new IOException("Oyun kayıtları okunamadı. veri.json dosyasını kontrol edin.");}}
+  if(File.Exists(f)){
+   Library loaded=null;
+   try{loaded=Json.Deserialize<Library>(File.ReadAllText(f));}catch{}
+   if(loaded==null||loaded.Games==null){
+    string backup=Full("veri.onceki.json");
+    if(File.Exists(backup))try{loaded=Json.Deserialize<Library>(File.ReadAllText(backup));}catch{}
+    string preserved=Full("veri.okunamayan-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".json");
+    File.Copy(f,preserved);
+    if(loaded==null||loaded.Games==null)loaded=new Library();
+    LoadNotice="Kayıt dosyası okunamadı. Eski dosya korunarak "+Path.GetFileName(preserved)+" adıyla saklandı. Varsa önceki kayıt yüklendi.";
+   }
+   loaded.Games=loaded.Games.Where(g=>g!=null&&!String.IsNullOrWhiteSpace(g.Name)).ToList();
+   foreach(var g in loaded.Games){if(g.Target==null)g.Target="";if(g.Cover==null)g.Cover="";if(g.Tags==null)g.Tags=Classify(g.Name);}
+   ApplyLocalCovers(loaded);return loaded;
+  }
   var lib=new Library();string old=Full("oyunlar.txt");
   if(File.Exists(old))foreach(string line in File.ReadAllLines(old,Encoding.UTF8)){
    var p=line.Split('|');if(p.Length<2||String.IsNullOrWhiteSpace(p[0]))continue;
@@ -82,9 +99,19 @@ public static class Data {
   char q=(char)34;var m=Regex.Match(s,q+Regex.Escape(key)+q+@"\s+"+q+"([^"+q+"]*)"+q,RegexOptions.IgnoreCase);
   return m.Success?m.Groups[1].Value.Replace(@"\\",@"\"):"";
  }
- static void Add(Library l,Entry e){
-  var old=l.Games.FirstOrDefault(x=>x.Id==e.Id||Norm(x.Name)==Norm(e.Name));
-  if(old!=null){if(e.SteamId>0)old.SteamId=e.SteamId;if(!String.IsNullOrEmpty(e.InstallDir))old.InstallDir=e.InstallDir;if(old.Source=="Diğer")old.Source=e.Source;return;}
+ public static void Add(Library l,Entry e){
+  if(String.IsNullOrWhiteSpace(e.Name)||String.IsNullOrWhiteSpace(e.Id))return;
+  var old=l.Games.FirstOrDefault(x=>(!String.IsNullOrEmpty(x.Id)&&x.Id==e.Id)||Norm(x.Name)==Norm(e.Name));
+  if(old!=null){
+   if(e.SteamId>0)old.SteamId=e.SteamId;
+   if(!String.IsNullOrEmpty(e.InstallDir))old.InstallDir=e.InstallDir;
+   if(old.Source=="Diğer"&&e.Source!="Diğer"){
+    old.Source=e.Source;
+    if(e.Source=="Steam"||e.Source=="Epic"){old.Target=e.Target;old.Id=e.Id;}
+   }
+   if(String.IsNullOrWhiteSpace(old.Target))old.Target=e.Target;
+   return;
+  }
   e.Tags=Classify(e.Name);l.Games.Add(e);
  }
  public static int Sync(Library l){
@@ -123,6 +150,7 @@ public static class Data {
     Add(l,new Entry{Id="epic:"+Norm(name),Name=name,Target=target,Source="Epic",InstallDir=loc});
    }catch{}
   }}catch{}
+  Discovery.Scan(l);
   return l.Games.Count-before;
  }
  public static List<string> MapTags(IEnumerable<string> words){
@@ -144,7 +172,7 @@ public static class Data {
   if(id==0){
    var obj=Json.Deserialize<Dictionary<string,object>>(fetch("https://store.steampowered.com/api/storesearch/?term="+Uri.EscapeDataString(name)+"&l=english&cc=us"));
    object items;if(obj.TryGetValue("items",out items)){
-    var arr=items as object[];if(arr!=null)foreach(var it in arr){
+    var arr=items as System.Collections.IEnumerable;if(arr!=null)foreach(var it in arr){
      var d=it as Dictionary<string,object>;if(d!=null&&d.ContainsKey("name")&&Norm(Convert.ToString(d["name"]))==Norm(name)&&d.ContainsKey("id")){id=Convert.ToInt32(d["id"]);break;}
     }
    }
@@ -158,7 +186,7 @@ public static class Data {
   var data=item["data"] as Dictionary<string,object>;var words=new List<string>();
   if(data!=null)foreach(string key in new[]{"genres","categories"}){
    object raw;if(!data.TryGetValue(key,out raw))continue;
-   var arr=raw as object[];if(arr!=null)foreach(var it in arr){var d=it as Dictionary<string,object>;if(d!=null&&d.ContainsKey("description"))words.Add(Convert.ToString(d["description"]));}
+   var arr=raw as System.Collections.IEnumerable;if(arr!=null)foreach(var it in arr){var d=it as Dictionary<string,object>;if(d!=null&&d.ContainsKey("description"))words.Add(Convert.ToString(d["description"]));}
   }
   System.Threading.Thread.Sleep(1100);
   try{
