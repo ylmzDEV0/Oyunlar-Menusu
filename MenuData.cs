@@ -56,9 +56,16 @@ public static class Data {
   foreach(var kv in known.OrderByDescending(x=>x.Key.Length))if(n.Contains(kv.Key)){t=kv.Value;break;}
   return t==""?new List<string>{"Diğer"}:t.Split('|').ToList();
  }
+ static void ApplyLocalCovers(Library lib){
+  foreach(var g in lib.Games)try{
+   if(!String.IsNullOrWhiteSpace(g.Cover)&&File.Exists(Full(g.Cover)))continue;
+   string rel=@"Kapaklar\"+Norm(g.Name)+".jpg";
+   if(File.Exists(Full(rel)))g.Cover=rel;
+  }catch{}
+ }
  public static Library Load(){
   string f=Full("veri.json");
-  if(File.Exists(f)){try{var l=Json.Deserialize<Library>(File.ReadAllText(f));if(l!=null&&l.Games!=null)return l;}catch{throw new IOException("Oyun kayıtları okunamadı. veri.json dosyasını kontrol edin.");}}
+  if(File.Exists(f)){try{var l=Json.Deserialize<Library>(File.ReadAllText(f));if(l!=null&&l.Games!=null){ApplyLocalCovers(l);return l;}}catch{throw new IOException("Oyun kayıtları okunamadı. veri.json dosyasını kontrol edin.");}}
   var lib=new Library();string old=Full("oyunlar.txt");
   if(File.Exists(old))foreach(string line in File.ReadAllLines(old,Encoding.UTF8)){
    var p=line.Split('|');if(p.Length<2||String.IsNullOrWhiteSpace(p[0]))continue;

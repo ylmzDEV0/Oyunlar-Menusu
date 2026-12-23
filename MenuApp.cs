@@ -319,7 +319,7 @@ class Menu : Form {
    foreach(var p in pending){
     if(closing)break;
     int id=p.SteamId;var tags=new List<string>();bool checkedOk=p.Checked;
-    if(!p.Checked)try{
+    if(!p.Checked||(p.SteamId==0&&!HasCover(p.Game)))try{
      var meta=Data.Metadata(p.Name,id);id=meta.Item1;tags=meta.Item2;checkedOk=true;
     }catch{failed=true;}
     string cover=HasCover(p.Game)?"":Data.DownloadCover(id);
