@@ -125,7 +125,6 @@ class Menu : Form {
   add("Epic arkadaşları",133,OpenEpicFriends);
   add("Steam",70,()=>Open("steam://open/games"));
   add("Epic",65,OpenEpic);
-  add("Klasör tara",100,ScanFolder);
   add("Klasör",65,()=>Open(Data.Root));
   add("Oyun konumu",108,()=>WithGame(OpenLocation));
   add("Bağlantı seç",100,()=>WithGame(LinkGame));
@@ -154,17 +153,7 @@ class Menu : Form {
   grid.Resize+=(s,e)=>{resizeTimer.Stop();resizeTimer.Start();};
   syncTimer.Interval=60000;syncTimer.Tick+=(s,e)=>{if(lib.AutoSync)RefreshLibrary(false);};
   KeyDown+=(s,e)=>{if(e.Control&&e.KeyCode==Keys.F){search.Focus();e.Handled=true;}else if(e.KeyCode==Keys.F11){Full();e.Handled=true;}else if(e.KeyCode==Keys.Escape&&fullscreen){Full();e.Handled=true;}};
-  Shown+=(s,e)=>{
-   if(Environment.GetCommandLineArgs().Contains("--preview"))return;
-   WindowState=FormWindowState.Maximized;
-   if(!lib.SetupComplete){
-    var choice=MessageBox.Show(this,
-     "Kurulu Steam ve Epic oyunları bu bilgisayarda bulunacak.\n\nTürleri ve kapakları otomatik almak için oyun adları veya Steam kimlikleri Steam mağazasına gönderilebilir. Çevrimiçi bilgiyi açmak istiyor musun? Ayarlardan değiştirebilirsin.",
-     "İlk kurulum",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2);
-    lib.OnlineMetadata=choice==DialogResult.Yes;lib.SetupComplete=true;Save();
-   }
-   RefreshLibrary(false);syncTimer.Start();
-  };
+  Shown+=(s,e)=>{if(Environment.GetCommandLineArgs().Contains("--preview"))return;WindowState=FormWindowState.Maximized;RefreshLibrary(false);syncTimer.Start();};
   FormClosing+=(s,e)=>{closing=true;syncTimer.Stop();Save();};
   Render();
  }
@@ -218,7 +207,6 @@ class Menu : Form {
    t.Menu=menu;grid.Controls.Add(t);
   }
   grid.ResumeLayout();status.Text=category+"  •  "+list.Count+" oyun  |  Tek tık seçer, çift tık açar  |  Sağ tık: işlemler  |  F11: tam ekran";
-  if(lib.Games.Count==0)status.Text="Oyun bulunamadı. Yenile veya Oyun ekle düğmesini kullan.";
  }
  void Select(Entry gm){selected=gm;foreach(Control c in grid.Controls){var t=c as GameTile;if(t!=null){t.Selected=t.Game==gm;t.Invalidate();}}status.Text="Seçili: "+gm.Name+"  |  "+String.Join(" · ",gm.Tags??new List<string>());}
  void WithGame(Action<Entry> action){
@@ -310,47 +298,47 @@ class Menu : Form {
    if(dlg.ShowDialog(this)==DialogResult.OK){lib.AutoSync=auto.Checked;lib.OnlineMetadata=online.Checked;Save();if(lib.OnlineMetadata)MetadataWork();}
   }
  }
- void ScanFolder(){
-   using(var d=new FolderBrowserDialog()){
-    d.Description="Oyunların bulunduğu klasörü seç. Bu klasör sonraki yenilemelerde de taranır.";
-    if(d.ShowDialog(this)!=DialogResult.OK)return;
-    if(lib.ScanFolders==null)lib.ScanFolders=new List<string>();
-    if(!lib.ScanFolders.Contains(d.SelectedPath))lib.ScanFolders.Add(d.SelectedPath);
-    RefreshLibrary(true);
-   }
-  }
-  void RefreshLibrary(bool show){
-  int count=Data.Sync(lib);
-  if(show){category="Tümü";foreach(var kv in navButtons){kv.Value.Active=kv.Key==category;kv.Value.Invalidate();}source.SelectedIndex=0;extra.SelectedIndex=0;search.Clear();}
-  Save();Render();MetadataWork();
-  if(show)status.Text=count+" yeni oyun bulundu. Toplam "+lib.Games.Count+" kayıt var.";
+ void RefreshLibrary(bool show){
+  if(show)coverTried.Clear();int count=Data.Sync(lib);Save();Render();MetadataWork();
+  if(show)status.Text=count+" yeni oyun bulundu. Tür bilgileri arka planda güncellenir.";
+ }
+ readonly HashSet<Entry> coverTried=new HashSet<Entry>();
+ bool HasCover(Entry g){
+  try{return !String.IsNullOrWhiteSpace(g.Cover)&&File.Exists(Data.Full(g.Cover));}catch{return false;}
  }
  void MetadataWork(){
   if(busy||!lib.OnlineMetadata||closing||DateTime.UtcNow<retry)return;
-  var pending=lib.Games.Where(g=>!g.Checked&&!g.Hidden).Take(6).Select(g=>new {Game=g,g.Name,g.SteamId}).ToList();
-  if(pending.Count==0)return;busy=true;
+  var pending=lib.Games.Where(g=>!g.Hidden&&(!g.Checked||(!HasCover(g)&&!coverTried.Contains(g)))).Take(6)
+   .Select(g=>new {Game=g,g.Name,g.SteamId,g.Checked}).ToList();
+  if(pending.Count==0)return;
+  foreach(var p in pending)coverTried.Add(p.Game);
+  busy=true;
   ThreadPool.QueueUserWorkItem(_=>{
-   var results=new List<Tuple<Entry,int,List<string>,string>>();bool failed=false;
+   var results=new List<Tuple<Entry,int,List<string>,string,bool>>();
+   bool failed=false;
    foreach(var p in pending){
     if(closing)break;
-    try{
-     var result=Data.Metadata(p.Name,p.SteamId);
-     string cover=String.IsNullOrEmpty(p.Game.Cover)?Data.DownloadCover(result.Item1):"";
-     results.Add(Tuple.Create(p.Game,result.Item1,result.Item2,cover));
-     Thread.Sleep(1200);
-    }catch{failed=true;break;}
+    int id=p.SteamId;var tags=new List<string>();bool checkedOk=p.Checked;
+    if(!p.Checked)try{
+     var meta=Data.Metadata(p.Name,id);id=meta.Item1;tags=meta.Item2;checkedOk=true;
+    }catch{failed=true;}
+    string cover=HasCover(p.Game)?"":Data.DownloadCover(id);
+    results.Add(Tuple.Create(p.Game,id,tags,cover,checkedOk));
+    Thread.Sleep(1200);
    }
    if(closing||IsDisposed)return;
    try{BeginInvoke((Action)(()=>{
     if(closing)return;
     foreach(var r in results){
-     var g=r.Item1;g.Checked=true;if(r.Item2>0)g.SteamId=r.Item2;
+     var g=r.Item1;g.Checked=r.Item5;if(r.Item2>0)g.SteamId=r.Item2;
      if(!g.ManualTags&&r.Item3.Count>0)g.Tags=r.Item3;
-     if(String.IsNullOrEmpty(g.Cover)&&!String.IsNullOrEmpty(r.Item4)){g.Cover=r.Item4;images.Remove(g);}
+     if(!HasCover(g)&&!String.IsNullOrEmpty(r.Item4)){
+      g.Cover=r.Item4;Image old;if(images.TryGetValue(g,out old)&&old!=null)old.Dispose();images.Remove(g);
+     }
     }
     busy=false;if(failed)retry=DateTime.UtcNow.AddMinutes(10);
     Save();Render();
-    if(!failed&&lib.OnlineMetadata&&lib.Games.Any(g=>!g.Checked&&!g.Hidden)){
+    if(!failed&&lib.OnlineMetadata&&lib.Games.Any(g=>!g.Hidden&&(!g.Checked||(!HasCover(g)&&!coverTried.Contains(g))))){
      var timer=new System.Windows.Forms.Timer{Interval=3000};timer.Tick+=(s,e)=>{timer.Stop();timer.Dispose();MetadataWork();};timer.Start();
     }
    }));}catch{}
@@ -367,7 +355,6 @@ class Menu : Form {
 class Program {
  [STAThread]static void Main(string[] args){
   try{
-   Directory.CreateDirectory(Data.Full("Kapaklar"));
    if(args.Length>0&&args[0]=="--init"){var l=Data.Load();Data.Sync(l);Data.Save(l);return;}
    Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
    var m=new Menu();
@@ -380,7 +367,6 @@ class Program {
   }catch(Exception ex){if(args.Length>0)Console.Error.WriteLine(ex.Message);else MessageBox.Show(ex.Message,"Oyunlar Menüsü");}
  }
 }
-
 
 
 

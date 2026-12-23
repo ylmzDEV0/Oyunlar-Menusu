@@ -17,8 +17,7 @@ public class Entry {
 }
 public class Library {
  public List<Entry> Games=new List<Entry>();
- public List<string> ScanFolders=new List<string>();
- public bool OnlineMetadata=false, AutoSync=true, SetupComplete=false;
+ public bool OnlineMetadata=true, AutoSync=true;
 }
 public static class Data {
  public static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
@@ -76,7 +75,7 @@ public static class Data {
   char q=(char)34;var m=Regex.Match(s,q+Regex.Escape(key)+q+@"\s+"+q+"([^"+q+"]*)"+q,RegexOptions.IgnoreCase);
   return m.Success?m.Groups[1].Value.Replace(@"\\",@"\"):"";
  }
- public static void Add(Library l,Entry e){
+ static void Add(Library l,Entry e){
   var old=l.Games.FirstOrDefault(x=>x.Id==e.Id||Norm(x.Name)==Norm(e.Name));
   if(old!=null){if(e.SteamId>0)old.SteamId=e.SteamId;if(!String.IsNullOrEmpty(e.InstallDir))old.InstallDir=e.InstallDir;if(old.Source=="Diğer")old.Source=e.Source;return;}
   e.Tags=Classify(e.Name);l.Games.Add(e);
@@ -117,9 +116,6 @@ public static class Data {
     Add(l,new Entry{Id="epic:"+Norm(name),Name=name,Target=target,Source="Epic",InstallDir=loc});
    }catch{}
   }}catch{}
-  ShortcutDiscovery.Scan(l);
-  EpicInstalled.Scan(l);
-  InstalledGames.Scan(l);
   return l.Games.Count-before;
  }
  public static List<string> MapTags(IEnumerable<string> words){
@@ -167,13 +163,22 @@ public static class Data {
  public static string DownloadCover(int id){
   if(id<=0)return "";
   string rel=@"Kapaklar\steam-"+id+".jpg",f=Full(rel);
-  if(File.Exists(f))return rel;
-  try{
-   var req=(HttpWebRequest)WebRequest.Create("https://cdn.akamai.steamstatic.com/steam/apps/"+id+"/library_600x900.jpg");req.Timeout=7000;req.ReadWriteTimeout=7000;
-   using(var res=req.GetResponse())using(var input=res.GetResponseStream())using(var output=File.Create(f))input.CopyTo(output);
-   return rel;
-  }catch{return "";}
+  try {
+   Directory.CreateDirectory(Path.GetDirectoryName(f));
+   if(File.Exists(f))return rel;
+   foreach(string image in new[]{"library_600x900.jpg","header.jpg"}){
+    try {
+     var req=(HttpWebRequest)WebRequest.Create("https://cdn.akamai.steamstatic.com/steam/apps/"+id+"/"+image);
+     req.Timeout=10000;req.ReadWriteTimeout=10000;req.UserAgent="OyunlarMenusu/1.0";
+     byte[] bytes;
+     using(var res=req.GetResponse())using(var input=res.GetResponseStream())using(var mem=new MemoryStream()){
+      input.CopyTo(mem);bytes=mem.ToArray();
+     }
+     using(var mem=new MemoryStream(bytes))using(var img=System.Drawing.Image.FromStream(mem)){ }
+     File.WriteAllBytes(f,bytes);return rel;
+    }catch{}
+   }
+  }catch{}
+  return "";
  }
 }
-
-

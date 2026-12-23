@@ -1,11 +1,10 @@
-﻿# Oyunlar Menüsü 1.3
+﻿# Oyunlar Menüsü
 
-Oyunlar Menüsü 1.3
+Oyunlar Menüsü
 
-Yenile düğmesi Steam ve Epic kayıtlarını, Windows oyun kayıtlarını ve uygun kısayolları tarar. Elle yenileme arama ve tür filtrelerini sıfırlar.
+ZIP dosyasını ayıkla ve Oyunlar Menüsü.exe dosyasını aç.
+Yenile Steam ve Epic kayıtlarını kontrol eder. Bazı oyunlar otomatik bulunmayabilir. Bu durumda Oyun ekle ile .exe, .lnk veya .url dosyasını seçmen gerekebilir.
 
-Otomatik bulunmayan oyunlar için Klasör tara düğmesine bas ve oyunların bulunduğu ana klasörü seç. Seçilen klasör sonraki yenilemelerde de taranır. Bulunan çalıştırma dosyasını gerektiğinde Bağlantı seç ile değiştirebilirsin.
+Ayarlar bölümünde çevrimiçi tür ve kapak bilgisi açıkken oyun adları veya Steam kimlikleri Steam mağazasına gönderilebilir. Kapakların gelmesi zaman alabilir. Steam mağazasında eşleşmeyen oyunlarda kapak otomatik bulunamayabilir. Kapak değiştir ile kendi görselini seçebilirsin.
 
-Eski sürümün veri.json ve Kapaklar klasörünü uygulama kapalıyken yeni klasöre kopyalayabilirsin.
-Çevrimiçi bilgi açıksa oyun adları veya Steam kimlikleri Steam mağazasına gönderilebilir.
-Windows 10/11 ve .NET Framework 4.8 önerilir.
+Windows 10/11 ve .NET Framework 4.8 önerilir. Oyunlar ve hesaplar pakete dahil değildir. Kapaklar ve markalar ilgili hak sahiplerine aittir.
