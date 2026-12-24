@@ -1,3 +1,9 @@
+![Oyunlar Menüsü tanıtım görseli](Oyunlar-Menusu-Tanitim-Gorseli.png)
+
+[⬇️ Windows için ücretsiz indir](https://github.com/ylmzDEV0/Oyunlar-Menusu/releases/latest) · [🎬 Tanıtım videosu](https://github.com/ylmzDEV0/Oyunlar-Menusu/releases/download/v2.0.0/Oyunlar-Menusu-Tanitim-Son.mp4)
+
+**English** — Oyunlar Menüsü is a free Windows game library for browsing and launching Steam and Epic games. Filter by genre, search, favorite games and customize covers. Some games may need to be added manually. Online cover lookup is optional.
+
 # Oyunlar Menüsü
 
 Windows için koyu temalı, kapaklı bir oyun kütüphanesi. Steam ve Epic oyunlarını tek ekranda görüntüle, türlere göre filtrele ve oyunlarını başlat.
